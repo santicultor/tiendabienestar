@@ -267,7 +267,12 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&
 const num=(v,d)=>{v=parseInt(v,10);return isNaN(v)?d:v};
 const cat=b=>CAT[b.c]?b.c:"otro";
 const tint=b=>{const t=TINT[cat(b)];return `--t1:${t[0]};--t2:${t[1]}`};
-const price=b=>b.pa===false?Math.min(10,Math.max(1,num(b.p,1))):Math.min(10,Math.max(1,12-num(b.u,1)));
+const UNIT=20000;
+const unit=()=>Math.max(1000,num(cfg.unit,UNIT));
+const autoLvl=u=>Math.min(10,Math.max(1,12-num(u,1)));
+const cop=b=>b.pa===false?Math.max(0,num(b.cop,num(b.p,1)*unit())):autoLvl(b.u)*unit();
+const price=b=>b.pa===false?Math.min(10,Math.max(1,Math.round(cop(b)/unit()))):autoLvl(b.u);
+const fmt=n=>{n=Math.round(n);const t=x=>(Math.round(x*10)/10).toString().replace(".",",");return n>=1e6?"$"+t(n/1e6)+"M":n>=1000?"$"+t(n/1000)+"K":"$"+n};
 const lux=b=>price(b)>=9;
 
 let cards=[],res={},cfg={url:PLACEHOLDER},db=null,mode="loading",f="todos",sortBy="dest",editing=false,spinning=false,kiosk=false;
@@ -282,7 +287,7 @@ function header(){
   $("np1").innerHTML=`<b>${tot}</b> cupos disponibles`;$("np2").innerHTML=`<b>${r}</b> reservas hoy`;
   const pick=[...cards].sort((a,b)=>price(b)-price(a)||byOrder(a,b));
   const sel=[pick.find(b=>b.c==="arte")||pick[2],pick[0],pick.find(b=>b.c==="bien")||pick[1]].filter(Boolean).filter((b,i,a)=>a.indexOf(b)===i).slice(0,3);
-  $("show").innerHTML=sel.map(b=>`<div class="float"><div class="im" style="background:linear-gradient(160deg,${TINT[cat(b)][0]},${TINT[cat(b)][1]})">${esc(b.e||"🎁")}</div><b>${esc(b.n)}</b><span>🪙 ${price(b)}</span></div>`).join("");
+  $("show").innerHTML=sel.map(b=>`<div class="float"><div class="im" style="background:linear-gradient(160deg,${TINT[cat(b)][0]},${TINT[cat(b)][1]})">${esc(b.e||"🎁")}</div><b>${esc(b.n)}</b><span>${fmt(cop(b))}</span></div>`).join("");
   const counts={};cards.forEach(b=>counts[cat(b)]=(counts[cat(b)]||0)+1);
   $("cats").innerHTML=[["todos","✨","Todos",cards.length],...Object.entries(CAT).filter(([k])=>counts[k]).map(([k,[e,n]])=>[k,e,n,counts[k]])]
     .map(([k,e,n,c])=>`<button class="cat" data-f="${k}" aria-pressed="${f===k}">${e} ${n} · ${c}</button>`).join("");
@@ -291,7 +296,7 @@ function render(){
   header();kioskRender();
   if(mode==="loading")return;
   let list=cards.filter(b=>f==="todos"||cat(b)===f).sort(byOrder);
-  if(sortBy==="lux")list.sort((a,b)=>price(b)-price(a));
+  if(sortBy==="lux")list.sort((a,b)=>cop(b)-cop(a));
   if(sortBy==="cup")list.sort((a,b)=>left(b)-left(a));
   $("count").innerHTML=`<b>${plural(list.length,"bono","bonos")}</b>${f==="todos"?"":" en "+esc(CAT[f][1])}`;
   let h=list.map((b,i)=>{
@@ -308,7 +313,7 @@ function render(){
         <h3>${esc(b.n)}</h3>
         <p>${esc(b.d)}</p>
         <div class="stock"><div class="tx"><span>${l?plural(l,"cupo disponible","cupos disponibles"):"Sin cupos"}</span><span>de ${u}</span></div><div class="tr"><i style="width:${l/u*100}%"></i></div></div>
-        <div class="buyrow"><div class="pr${lux(b)?" lux":""}">🪙 ${p}<small>Valor ${p} de 10</small></div>
+        <div class="buyrow"><div class="pr${lux(b)?" lux":""}">${fmt(cop(b))}<small>Exclusividad ${p}/10</small></div>
         <button class="add" data-buy="${esc(b.id)}" ${l?"":"disabled"}>${l?"Reservar":"Agotado"}</button></div>
         ${editing?`<div class="etools"><button data-ed="${esc(b.id)}">✏️ Editar</button><button data-del="${esc(b.id)}">🗑️ Borrar</button></div>`:""}
       </div>
@@ -336,10 +341,10 @@ function kioskRender(){
   kg.innerHTML=groups.map(([k,list])=>`<div class="kcat"><h3>${CAT[k][0]} ${esc(CAT[k][1])}<em>${list.length}</em></h3>
     <div class="ktiles" style="grid-template-columns:repeat(${Math.ceil(list.length/R)},minmax(0,1fr));grid-template-rows:repeat(${R},minmax(0,1fr))">${list.map(b=>{
       const p=price(b),l=left(b);
-      return `<button class="kt${lux(b)?" lux":""}${l?"":" out"}" style="${tint(b)}" data-buy="${esc(b.id)}" ${l?"":"disabled"} aria-label="${esc(b.n)}, valor ${p}, ${l} cupos">
+      return `<button class="kt${lux(b)?" lux":""}${l?"":" out"}" style="${tint(b)}" data-buy="${esc(b.id)}" ${l?"":"disabled"} aria-label="${esc(b.n)}, precio ${fmt(cop(b))}, ${l} cupos">
         <span class="kph"><span class="ke">${esc(b.e||"🎁")}</span></span>
         ${lux(b)&&l?'<span class="klx">✦ Limitada</span>':""}
-        <span class="kb"><span class="kn">${esc(b.n)}</span><span class="kp"><b>🪙 ${p}</b> · ${plural(l,"cupo","cupos")}</span></span>
+        <span class="kb"><span class="kn">${esc(b.n)}</span><span class="kp"><b>${fmt(cop(b))}</b> · ${plural(l,"cupo","cupos")}</span></span>
         ${l?"":'<span class="ko">Agotado</span>'}</button>`}).join("")}</div></div>`).join("");
 }
 function setKiosk(v){
@@ -387,7 +392,7 @@ function buy(id){
       <div class="em">${esc(b.e||"🎁")}</div>
       <h2>${esc(b.n)}</h2>
       ${b.d?`<p>${esc(b.d)}</p>`:""}
-      <dl><dt>Formato</dt><dd>${esc(b.t)}${k?" · "+plural(k,"clase","clases"):""}</dd><dt>Disponibles</dt><dd>${plural(l,"cupo","cupos")}</dd><dt>Valor</dt><dd>🪙 ${p} de 10</dd></dl>
+      <dl><dt>Formato</dt><dd>${esc(b.t)}${k?" · "+plural(k,"clase","clases"):""}</dd><dt>Disponibles</dt><dd>${plural(l,"cupo","cupos")}</dd><dt>Precio</dt><dd>${fmt(cop(b))} COP</dd></dl>
     </div>
     <div class="pay">
       <div class="k">Último paso</div>
@@ -413,7 +418,7 @@ function buy(id){
 
 /* ---------- edición ---------- */
 function editbar(){
-  $("editbar").innerHTML=`<div class="wrap">✏️ Modo edición<button class="btn" id="addBtn">＋ Nueva tarjeta</button><button class="btn ghost" id="cfgBtn">⚙️ Enlace y reservas</button><span id="saveNote"></span><span class="sp"></span><button class="btn ghost" id="doneBtn">✔ Salir de edición</button></div>`;
+  $("editbar").innerHTML=`<div class="wrap">✏️ Modo edición<button class="btn" id="addBtn">＋ Nueva tarjeta</button><button class="btn ghost" id="cfgBtn">⚙️ Enlace, precios y reservas</button><span id="saveNote"></span><span class="sp"></span><button class="btn ghost" id="doneBtn">✔ Salir de edición</button></div>`;
   $("addBtn").onclick=()=>editor();$("cfgBtn").onclick=settings;$("doneBtn").onclick=()=>setEdit(false);
 }
 function setEdit(v){editing=v;$("editbar").classList.toggle("hide",!v);$("editBtn").classList.toggle("hide",v);if(v)editbar();render()}
@@ -431,21 +436,21 @@ function editor(id){
     </div>
     <div class="three">
       <div class="f"><label for="fu">Cupos totales</label><input id="fu" type="number" min="1" max="200" value="${num(b.u,1)}"></div>
-      <div class="f"><label for="fp">Valor (1 a 10)</label><input id="fp" type="number" min="1" max="10" value="${price(b)}" ${b.pa!==false?"disabled":""}></div>
-      <div class="f"><label>Precio</label><label class="chk"><input type="checkbox" id="fa" ${b.pa!==false?"checked":""}> Calcular por cupos</label></div>
+      <div class="f"><label for="fp">Precio COP <span id="fpv"></span></label><input id="fp" type="number" min="0" step="1000" value="${cop(b)}" ${b.pa!==false?"disabled":""}></div>
+      <div class="f"><label>Cálculo</label><label class="chk"><input type="checkbox" id="fa" ${b.pa!==false?"checked":""}> Calcular por cupos</label></div>
     </div>
-    <p class="help">Automático: valor = 12 − cupos (2 cupos = 10 · 10 cupos = 2 · 11 o más = 1).</p>
+    <p class="help">Automático: precio = (12 − cupos) × ${fmt(unit())}. Así 2 cupos = ${fmt(10*unit())} · 5 cupos = ${fmt(7*unit())} · 10 cupos = ${fmt(2*unit())}.</p>
     <div class="f"><label for="fl">Enlace propio del formulario (opcional)</label><input id="fl" type="url" placeholder="Vacío = usa el enlace general" value="${esc(b.link)}"></div>
     <div class="acts"><button type="button" id="eCancel">Cancelar</button><button type="submit" class="ok">Guardar</button></div>
   </form></div>`;
   const fa=$("fa"),fp=$("fp"),fu=$("fu");
-  const sync=()=>{fp.disabled=fa.checked;if(fa.checked)fp.value=Math.min(10,Math.max(1,12-num(fu.value,1)))};
-  fa.onchange=sync;fu.oninput=sync;
+  const sync=()=>{fp.disabled=fa.checked;if(fa.checked)fp.value=autoLvl(fu.value)*unit();$("fpv").textContent="· "+fmt(num(fp.value,0))};
+  fa.onchange=sync;fu.oninput=sync;fp.oninput=sync;sync();
   $("ef").addEventListener("click",e=>{const em=e.target.closest("[data-em]");if(em)$("fe").value=em.dataset.em});
   $("eCancel").onclick=closeModal;
   $("ef").onsubmit=async e=>{
     e.preventDefault();const link=$("fl").value.trim();
-    const nb={...b,e:$("fe").value.trim()||"🎁",n:$("fn").value.trim(),d:$("fd").value.trim(),c:$("fc").value,t:$("ft").value.trim(),k:num($("fk").value,0),u:Math.max(1,num(fu.value,1)),pa:fa.checked,p:num(fp.value,1),link:/^https:\/\//.test(link)?link:""};
+    const nb={...b,e:$("fe").value.trim()||"🎁",n:$("fn").value.trim(),d:$("fd").value.trim(),c:$("fc").value,t:$("ft").value.trim(),k:num($("fk").value,0),u:Math.max(1,num(fu.value,1)),pa:fa.checked,cop:Math.max(0,num(fp.value,0)),link:/^https:\/\//.test(link)?link:""};
     try{await saveCard(nb);note("✔ Guardado");closeModal()}catch(err){note("⚠ No se pudo guardar. Intenta de nuevo.")}
   };
   $("fn").focus();
@@ -456,15 +461,17 @@ function confirmBox(msg,ok,label){
 }
 function settings(){
   const r=Object.values(res).reduce((a,b)=>a+b,0);
-  $("modal").innerHTML=`<div class="ov" role="dialog" aria-modal="true"><form class="form" id="sf"><h2>Enlace y reservas</h2>
+  $("modal").innerHTML=`<div class="ov" role="dialog" aria-modal="true"><form class="form" id="sf"><h2>Enlace, precios y reservas</h2>
     <div class="f"><label for="su">Enlace general del formulario (lo abre el QR)</label><input id="su" type="url" value="${esc(cfg.url)}"></div>
     <p class="help">${cfg.url===PLACEHOLDER?"⚠ Ahora es un enlace provisional (página de La Sabana). Cámbialo cuando exista el formulario.":"Cada tarjeta puede tener su propio enlace; si no, usa este."}</p>
+    <div class="f"><label for="sv">Pesos por cada nivel de exclusividad (1 a 10)</label><input id="sv" type="number" min="1000" step="1000" value="${unit()}"></div>
+    <p class="help">Con ${fmt(unit())} por nivel, los precios automáticos van de ${fmt(unit())} a ${fmt(10*unit())}.</p>
     <p class="help">Reservas marcadas en pantalla: <b>${r}</b>. Reinícialas antes del evento.</p>
     <div class="acts"><button type="button" class="danger" id="sReset">Reiniciar reservas</button><button type="button" id="sCancel">Cancelar</button><button type="submit" class="ok">Guardar</button></div>
   </form></div>`;
   $("sCancel").onclick=closeModal;
   $("sReset").onclick=()=>confirmBox("¿Reiniciar todas las reservas? Los cupos vuelven a estar completos.",resetRes,"Sí, reiniciar");
-  $("sf").onsubmit=async e=>{e.preventDefault();const u=$("su").value.trim();if(!/^https:\/\//.test(u)){$("su").setCustomValidity("Debe empezar por https://");$("su").reportValidity();return}cfg={...cfg,url:u};try{await saveCfg();note("✔ Enlace guardado")}catch(err){note("⚠ No se pudo guardar el enlace.")}closeModal()};
+  $("sf").onsubmit=async e=>{e.preventDefault();const u=$("su").value.trim();if(!/^https:\/\//.test(u)){$("su").setCustomValidity("Debe empezar por https://");$("su").reportValidity();return}cfg={...cfg,url:u,unit:Math.max(1000,num($("sv").value,UNIT))};try{await saveCfg();note("✔ Ajustes guardados")}catch(err){note("⚠ No se pudo guardar el enlace.")}closeModal()};
 }
 
 /* ---------- eventos ---------- */
@@ -506,7 +513,7 @@ if(location.hash==="#pantalla")setKiosk(true);
     cards=s.docs.map(d=>({...d.data(),id:d.id}));mode="db";render();
   },()=>{clearTimeout(to);local()});
   db.collection("reservas").onSnapshot(s=>{res={};for(const d of s.docs){const x=d.data().b;res[x]=(res[x]||0)+1}render()},()=>{});
-  db.doc("config/main").onSnapshot(s=>{if(s.exists){const u=s.data().url;if(typeof u==="string"&&/^https:\/\//.test(u))cfg={...cfg,url:u}}},()=>{});
+  db.doc("config/main").onSnapshot(s=>{if(s.exists){const u=s.data().url;if(typeof u==="string"&&/^https:\/\//.test(u))cfg={...cfg,url:u};const v=num(s.data().unit,0);if(v>=1000)cfg={...cfg,unit:v};render()}},()=>{});
 })();
 }
 </script>
